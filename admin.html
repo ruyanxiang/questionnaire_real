@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>问卷数据管理</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;}
+body{font-family:"PingFang SC","SF Pro Display",sans-serif;background:#0a0f1e;color:#d0d8e8;min-height:100vh;padding:24px;}
+.wrap{max-width:960px;margin:0 auto;}
+h1{font-size:22px;font-weight:700;margin-bottom:6px;
+  background:linear-gradient(135deg,#e0e7ff,#93c5fd);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;}
+.desc{font-size:13px;color:rgba(160,175,210,0.5);margin-bottom:24px;}
+.stats-row{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:24px;}
+.stat-card{flex:1;min-width:140px;padding:18px;border-radius:16px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.06);}
+.stat-card .num{font-size:28px;font-weight:800;
+  background:linear-gradient(135deg,#60a5fa,#a78bfa);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;}
+.stat-card .label{font-size:12px;color:rgba(160,175,210,0.5);margin-top:4px;}
+.toolbar{display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap;}
+.btn{padding:10px 20px;border-radius:10px;border:none;font-size:13px;cursor:pointer;font-weight:600;transition:all 0.2s;}
+.btn-primary{background:linear-gradient(135deg,#3b82f6,#6366f1);color:#fff;box-shadow:0 2px 12px rgba(99,102,241,0.3);}
+.btn-primary:hover{transform:translateY(-1px);box-shadow:0 4px 18px rgba(99,102,241,0.4);}
+.btn-secondary{background:rgba(255,255,255,0.06);color:rgba(200,210,230,0.8);border:1px solid rgba(255,255,255,0.08);}
+.btn-secondary:hover{background:rgba(255,255,255,0.1);}
+table{width:100%;border-collapse:collapse;font-size:13px;}
+thead th{text-align:left;padding:12px 14px;font-size:11px;letter-spacing:1px;text-transform:uppercase;
+  color:rgba(160,175,210,0.5);border-bottom:1px solid rgba(255,255,255,0.06);font-weight:600;}
+tbody td{padding:12px 14px;border-bottom:1px solid rgba(255,255,255,0.03);color:rgba(210,220,240,0.8);}
+tbody tr:hover{background:rgba(255,255,255,0.03);}
+.tag{display:inline-block;padding:3px 10px;border-radius:6px;font-size:11px;font-weight:600;}
+.tag-e{background:rgba(59,130,246,0.15);color:#60a5fa;}
+.tag-i{background:rgba(168,85,247,0.15);color:#c084fc;}
+.empty{text-align:center;padding:60px;color:rgba(160,175,210,0.3);font-size:14px;}
+.table-wrap{border-radius:16px;background:rgba(255,255,255,0.02);border:1px solid rgba(255,255,255,0.05);overflow:hidden;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>📊 问卷数据管理</h1>
+  <p class="desc">罕卫者·航天人格测试 — 提交数据一览</p>
+
+  <div class="stats-row" id="statsRow">
+    <div class="stat-card"><div class="num" id="totalCount">-</div><div class="label">总提交数</div></div>
+    <div class="stat-card"><div class="num" id="topPersona">-</div><div class="label">最热门人格</div></div>
+    <div class="stat-card"><div class="num" id="teamCount">-</div><div class="label">覆盖团队数</div></div>
+  </div>
+
+  <div class="toolbar">
+    <button class="btn btn-primary" onclick="loadData()">刷新数据</button>
+    <button class="btn btn-secondary" onclick="exportCSV()">导出 CSV</button>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>#</th><th>人格名称</th><th>运动爱好</th><th>所属团队</th><th>协作倾向</th><th>提交时间</th></tr>
+      </thead>
+      <tbody id="dataBody">
+        <tr><td colspan="6" class="empty">加载中...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+const UPSTASH_URL = 'https://bursting-roughy-73662.upstash.io';
+const UPSTASH_TOKEN = 'gQAAAAAAAR--AAIgcDE0NDBlYWY4YmJiNjE0Nzc0OWZjYmE1ODU1NTA3MDFiNg';
+
+function upstashCmd(...args) {
+  return fetch(UPSTASH_URL, {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + UPSTASH_TOKEN, 'Content-Type': 'application/json' },
+    body: JSON.stringify(args)
+  }).then(r => r.json());
+}
+
+let allData = [];
+
+async function loadData() {
+  try {
+    const resp = await upstashCmd('LRANGE', 'submissions', 0, -1);
+    allData = (resp.result || []).map(item => {
+      try { return JSON.parse(item); } catch { return null; }
+    }).filter(Boolean);
+  } catch {
+    allData = [];
+  }
+
+  // 统计卡片
+  document.getElementById('totalCount').textContent = allData.length;
+  if (allData.length > 0) {
+    const freq = {};
+    const teams = new Set();
+    allData.forEach(d => {
+      freq[d.name] = (freq[d.name] || 0) + 1;
+      if (d.team) teams.add(d.team);
+    });
+    const top = Object.entries(freq).sort((a,b) => b[1]-a[1])[0];
+    document.getElementById('topPersona').textContent = top ? top[0] : '-';
+    document.getElementById('teamCount').textContent = teams.size;
+  } else {
+    document.getElementById('topPersona').textContent = '-';
+    document.getElementById('teamCount').textContent = '-';
+  }
+
+  // 表格
+  const tbody = document.getElementById('dataBody');
+  if (allData.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="6" class="empty">暂无数据，等待大家提交问卷</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = allData.slice().reverse().map((d, i) => `<tr>
+    <td>${allData.length - i}</td>
+    <td>${d.name || '-'}</td>
+    <td>${d.sport || '-'}</td>
+    <td>${d.team || '-'}</td>
+    <td><span class="tag ${d.ei === 'E' ? 'tag-e' : 'tag-i'}">${d.ei === 'E' ? '线下沟通' : '异步沟通'}</span></td>
+    <td>${d.submitTime ? new Date(d.submitTime).toLocaleString('zh-CN') : '-'}</td>
+  </tr>`).join('');
+}
+
+function exportCSV() {
+  // 纯前端生成 CSV 并下载
+  if (allData.length === 0) { alert('暂无数据'); return; }
+  const bom = '\ufeff';
+  const header = '序号,人格名称,运动爱好,所属团队,协作倾向,提交时间\n';
+  const rows = allData.map((d, i) =>
+    `${i+1},${d.name},${d.sport},${d.team},${d.ei === 'E' ? '线下沟通' : '异步沟通'},${d.submitTime}`
+  ).join('\n');
+  const blob = new Blob([bom + header + rows], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'survey_results.csv';
+  a.click();
+}
+
+loadData();
+</script>
+</body>
+</html>
